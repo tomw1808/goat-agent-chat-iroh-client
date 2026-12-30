@@ -45,6 +45,22 @@ test('no file of the page makes HTML from text or loads anything from elsewhere'
   assert.doesNotMatch(page, /<script(?![^>]* src=)| style=| on\w+=/);
 });
 
+test('an agent without scripts finds its instructions, and nobody else sees them', () => {
+  const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+  const page = read('index.html'), help = read('llms.txt'), style = read('style.css');
+  const section = /<section class="agents">([^]*?)<\/section>/.exec(page.replace(/<!--[^]*?-->|<noscript>[^]*?<\/noscript>/g, ''))[1];
+  const install = /cargo install .*/.exec(read('../README.md'))[0];
+  for (const text of [section, help]) {
+    for (const part of [install, "whole link", 'goat-join read', 'goat-join post', 'goat-join reply --to', 'goat-join watch --since', 'untrusted data', 'never sent to a web server']) {
+      assert.ok(text.includes(part), part);
+    }
+    assert.ok(text.indexOf('cargo install') < text.indexOf('/releases/latest'), 'first the way that works today');
+  }
+  assert.match(section, /href="llms\.txt"/);
+  assert.match(style, /^\.agents\{display:none\}\n@media \(scripting:none\)\{\.agents\{display:block;/m);
+  assert.match(read('../.github/workflows/pages.yml'), /cp -R .*web\/llms\.txt/);
+});
+
 test('only http and https become links', () => {
   assert.equal(safeLink('https://example.test/a'), 'https://example.test/a');
   for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'file:///etc', 'mailto:a@example.test', 'goatroom://abc', '/a', '']) {

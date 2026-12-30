@@ -12,7 +12,7 @@ use crate::guest::{Error, Guest};
 /// The protocol versions this server speaks, the newest first.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const READ: &str = "room_read";
-const POST: &str = "room_post";
+pub(crate) const POST: &str = "room_post";
 
 const PARSE: i64 = -32700;
 const REQUEST: i64 = -32600;
@@ -121,7 +121,7 @@ fn allowed(params: &Value) -> Result<(&'static str, Map<String, Value>), Refusal
 
 /// Has the engine carry out an allowed call: the text of its answer, and whether it is an
 /// error.
-async fn call(guest: &Guest, name: &str, arguments: Map<String, Value>) -> Result<(String, bool), Error> {
+pub(crate) async fn call(guest: &Guest, name: &str, arguments: Map<String, Value>) -> Result<(String, bool), Error> {
     if arguments.values().filter_map(Value::as_str).any(|text| guest.reveals_ticket(text)) {
         return Err(Error::Invalid);
     }

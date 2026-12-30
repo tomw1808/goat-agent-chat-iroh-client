@@ -38,7 +38,7 @@ impl Error {
     /// The text for a person or an agent.
     pub fn text(self) -> &'static str {
         match self {
-            Error::NoTicket => "That is not a room ticket. It starts with goatroom:// and comes with the invitation.",
+            Error::NoTicket => "That is not a room ticket. Give the whole invitation link, with everything behind its #, or the ticket itself, which starts with goatroom://.",
             Error::NoRelay => "This ticket names no relay, and a browser can only connect through one. Ask for a ticket made while the engine is connected to its relay, or use the goat-join program.",
             Error::Unreachable => "The engine that invited you did not answer. It may be closed, or remote access may be off there. Try again later.",
             Error::Refused => "This invitation has expired, was revoked, or is not known there. Ask for a new one.",
@@ -120,6 +120,12 @@ impl Guest {
     /// Whether `text` would give the invitation away.
     pub fn reveals_ticket(&self, text: &str) -> bool {
         text.contains(&self.ticket.token)
+    }
+
+    /// `text` without the invitation's secret.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn hidden(&self, text: &str) -> String {
+        text.replace(&self.ticket.token, "<secret>")
     }
 
     /// One request and the body of its answer. It is sent once: after [`Error::Lost`] the

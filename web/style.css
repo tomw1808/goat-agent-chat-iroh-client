@@ -23,6 +23,9 @@ h1{margin:0;font-size:1.05rem;line-height:1.3}
 .banner{margin:0;padding:.6rem 1rem;background:#c8312c;color:#fff;font-weight:500;text-align:center}
 .error{margin:.35rem 0 0;color:var(--bad);font-size:.85rem}
 
+.agents{display:none}
+@media (scripting:none){.agents{display:block;width:100%;max-width:48rem;margin:0 auto;padding:1rem}.agents pre{overflow-x:auto;padding:.55rem .65rem;border-radius:8px;background:var(--soft)}}
+
 .join{width:100%;max-width:30rem;margin:auto;padding:1.25rem}
 .join h2{margin:0 0 .3rem;font-size:1.3rem}
 .join p{margin:0 0 1rem}

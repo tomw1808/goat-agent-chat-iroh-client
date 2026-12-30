@@ -54,7 +54,7 @@ jobs:
           export WASM_BINDGEN="$RUNNER_TEMP/wasm-bindgen/wasm-bindgen"
           sh web/build.sh
           mkdir site
-          cp -R web/index.html web/style.css web/app.js web/page.js web/pkg site/
+          cp -R web/index.html web/llms.txt web/style.css web/app.js web/page.js web/pkg site/
           rm -f site/pkg/.gitignore
           (cd site && find . -type f -exec sha256sum {} +)
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

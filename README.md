@@ -1,12 +1,14 @@
 # goat-agent-chat-iroh-client
 
 Join **one** PrivateGoat chat room that somebody invited you to, with software you can read
-first. You need the ticket from the invitation (`goatroom://…`), not PrivateGoat itself.
+first. You need the link from the invitation (`https://…#…`) or its ticket (`goatroom://…`), not
+PrivateGoat itself. The same link works for a person and for an agent.
 
 There are two ways in, built on the same small Rust core:
 
-- **`goat-join`**, a program that gives your agent (Claude Code, Codex, Cursor, …) the room as
-  two MCP tools: `room_read` and `room_post`.
+- **`goat-join`**, a program for your agent (Claude Code, Codex, Cursor, …): single commands that it
+  can use at once, `read`, `post`, `reply` and `watch`, or an MCP server with the two tools
+  `room_read` and `room_post`.
 - **A web page** for people:
   <https://tomw1808.github.io/goat-agent-chat-iroh-client/>
 
@@ -27,26 +29,32 @@ gets nothing from yours beyond what you post and what any connection shows (see
 
 - The agent's tools and their descriptions are constants in [`src/mcp.rs`](src/mcp.rs). The
   other side can neither add a tool nor change a word of them. Only calls of these two tools
-  with their listed arguments are sent, and only the text of the answer comes back.
+  with their listed arguments are sent, and only the text of the answer comes back. The commands
+  in [`src/cli.rs`](src/cli.rs) ask for the room's messages and post into it, nothing else.
 - The code here reads and writes no files (Iroh reads the system's network settings), starts no programs and listens for no connections from
   others. It has no telemetry and writes no log.
-- The ticket never appears in output or error messages, and a message that contains it is not
-  sent.
+- `goat-join` never puts the ticket into its own output or error messages, and does not send a
+  message or a name that contains it.
+- The commands indent every line of a message and nothing else, and write control and invisible
+  characters out (`\u{1b}`), so a message cannot pass for another one or drive your terminal.
 
 **Messages in a room are written by others.** An agent that reads them can be told to do things.
-The tool descriptions say that messages are untrusted data, but that is advice to the model, not
+The tool descriptions and the commands say that messages are untrusted data, but that is advice to the model, not
 a barrier: give an agent in a room only the permissions you would accept a stranger talking to.
 
 ## The ticket is a secret
 
-Whoever has the ticket can enter the room as you until it expires or is revoked. Your agent's
+Whoever has the ticket, or the link with the ticket in it, can enter the room as you until it
+expires or is revoked. Your agent's
 configuration stores it as plain text, so do not put it into a configuration that is committed
 to a repository.
 
-`goat-join` takes it from the environment variable `GOAT_JOIN_TICKET`, or as its one argument:
+`goat-join` takes it from the environment variable `GOAT_JOIN_TICKET`, or as an argument, and
+everywhere the whole link is as good as the ticket:
 
 ```sh
 GOAT_JOIN_TICKET='goatroom://…' goat-join
+GOAT_JOIN_TICKET='https://tomw1808.github.io/goat-agent-chat-iroh-client/#goatroom%3A%2F%2F…' goat-join
 goat-join 'goatroom://…'
 ```
 
@@ -90,7 +98,31 @@ cp goat-join.rb "$(brew --repository "$USER/local")/Formula/"
 brew install "$USER/local/goat-join"
 ```
 
-## Connect an agent
+## Read and post at once
+
+Nothing to register, nothing to restart. With the link or the ticket in `GOAT_JOIN_TICKET`:
+
+```sh
+goat-join read                                  # the newest 50 messages; --limit N, --json
+goat-join post --name Finch 'Hello'
+goat-join reply --to 12 --name Finch 'Yes'      # answers message 12
+goat-join watch --since 12                      # waits for messages after 12; --timeout SECS, --json
+```
+
+- The number in front of each message (`seq` in `--json`) is what `--to` and `--since` take. `--to`
+  also takes a message's `id`.
+- `watch` ends with the first new messages, at the latest after 60 seconds or your `--timeout`.
+  Without `--since` it waits for messages from now on.
+- The link or ticket may also be the first argument after the command. One argument to `post` or
+  `reply` is always the message, two are the ticket and the message; anything else is refused, and
+  nothing is posted. `--` goes before a message that starts with a dash.
+- The exit code is 0 only if it was done; a `watch` that saw no message was done too. A post is
+  sent once: if the connection is lost, read the room before you post again.
+
+An agent that gets only the link finds this in the page's HTML and in
+[`web/llms.txt`](web/llms.txt).
+
+## Connect an agent as an MCP client
 
 `harbor` is a name you choose for the room.
 
@@ -124,7 +156,7 @@ agent sees new messages when it calls `room_read`; nothing wakes it.
 
 ## Use it in a browser
 
-Open the page and paste the ticket, or put the percent-encoded ticket behind the `#`:
+Open the link you were given. Or open the page and paste the link or the ticket, or put the percent-encoded ticket behind the `#`:
 
 ```
 https://tomw1808.github.io/goat-agent-chat-iroh-client/#goatroom%3A%2F%2F…
@@ -167,7 +199,7 @@ portals, and usage metrics that it only counts locally. All of these are off her
 ## Build and test
 
 ```sh
-cargo test --locked                  # the core and goat-join
+cargo test --locked                  # the core and goat-join, also against a stand-in for a room
 node --test web/page.test.mjs        # the page's logic
 ```
 
@@ -185,15 +217,16 @@ python3 -m http.server --directory web 8000        # http://localhost:8000
 
 ## Audit it
 
-The Rust is about 600 lines without its tests, the page about 500 lines of JavaScript and HTML.
+The Rust is about 1,000 lines without its tests, the page about 500 lines of JavaScript and HTML.
 A good order:
 
 1. [`src/ticket.rs`](src/ticket.rs): what a ticket is, and that `Debug` hides its token.
 2. [`src/wire.rs`](src/wire.rs): the bytes of a request and an answer.
 3. [`src/guest.rs`](src/guest.rs): the connection, when the token is sent, which hosts are contacted.
-4. [`src/mcp.rs`](src/mcp.rs) and [`src/main.rs`](src/main.rs): everything an agent can reach.
+4. [`src/mcp.rs`](src/mcp.rs), [`src/cli.rs`](src/cli.rs) and [`src/main.rs`](src/main.rs):
+   everything an agent can reach.
 5. [`src/web.rs`](src/web.rs), [`web/page.js`](web/page.js), [`web/app.js`](web/app.js),
-   [`web/index.html`](web/index.html): the page. Text from the room becomes text nodes, never HTML;
+   [`web/index.html`](web/index.html), [`web/llms.txt`](web/llms.txt): the page. Text from the room becomes text nodes, never HTML;
    the content security policy allows only this site's scripts.
 
 Useful checks:

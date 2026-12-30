@@ -3,6 +3,11 @@
 //! The endpoint id is the inviting engine's public key, so nobody else can answer in its
 //! place. The token opens the one room. Whoever has the ticket is the guest: it is a secret,
 //! and nothing here prints it.
+//!
+//! An invitation link carries it behind the `#`, percent-encoded: `https://…/#<ticket>` or
+//! `https://…/#ticket=<ticket>`.
+
+use std::borrow::Cow;
 
 const SCHEME: &str = "goatroom://";
 
@@ -19,9 +24,11 @@ pub struct Ticket {
 }
 
 impl Ticket {
-    /// `None` for anything that is no ticket. Hints a later version adds are ignored.
+    /// Reads a ticket, or the one in an invitation link. `None` for anything else. Hints a
+    /// later version adds are ignored.
     pub fn decode(text: &str) -> Option<Ticket> {
-        let (id, query) = text.trim().strip_prefix(SCHEME)?.split_once('?')?;
+        let text = in_link(text.trim())?;
+        let (id, query) = text.strip_prefix(SCHEME)?.split_once('?')?;
         if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
             return None;
         }
@@ -53,6 +60,23 @@ impl std::fmt::Debug for Ticket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Ticket").field("endpoint_id", &self.endpoint_id).field("token", &"<secret>").finish_non_exhaustive()
     }
+}
+
+/// What a link has behind its `#`, decoded; anything that is no link stays as it is.
+fn in_link(text: &str) -> Option<Cow<'_, str>> {
+    if !(text.starts_with("https://") || text.starts_with("http://")) {
+        return Some(text.into());
+    }
+    let (_, fragment) = text.split_once('#')?;
+    let ticket = fragment.strip_prefix("ticket=").unwrap_or(fragment);
+    // Some apps show a link decoded: its ticket is then readable already.
+    if ticket.starts_with(SCHEME) { Some(ticket.into()) } else { percent_decode(ticket).map(Cow::from) }
+}
+
+/// Whether a word was meant as a ticket or a link with one, even a broken one.
+pub fn is_like_one(word: &str) -> bool {
+    let word = word.to_ascii_lowercase();
+    word.contains("goatroom:") || word.contains("goatroom%3a")
 }
 
 fn percent_encode(value: &str) -> String {
@@ -98,6 +122,41 @@ mod tests {
         ] {
             let text = ticket.encode();
             assert_eq!(Ticket::decode(&format!(" {text}\n")), Some(ticket), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_invitation_link_holds_its_ticket_behind_the_hash() {
+        let ticket = ticket(&["https://relay.example.test./?x=1&y=2"], &["[2001:db8::1]:4433"]);
+        let raw = ticket.encode();
+        // As JavaScript's encodeURIComponent writes it.
+        let encoded: String = raw
+            .bytes()
+            .map(|byte| if byte.is_ascii_alphanumeric() || b"-_.".contains(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") })
+            .collect();
+        assert!(encoded.starts_with("goatroom%3A%2F%2Fabc123%3Frelay%3Dhttps"), "{encoded}");
+        for fragment in [&encoded, &encoded.to_lowercase(), &raw] {
+            for link in ["https://page.example.test/client/#", "https://page.example.test/?a=1#ticket=", "http://localhost:8000/#"] {
+                assert_eq!(Ticket::decode(&format!(" {link}{fragment}\n")), Some(ticket.clone()));
+                assert!(is_like_one(&format!("{link}{fragment}")));
+            }
+        }
+        let cut = &encoded[..encoded.len() - 1];
+        for link in ["https://page.example.test/", "https://page.example.test/#", "https://page.example.test/#ticket="] {
+            assert_eq!(Ticket::decode(link), None);
+            assert!(!is_like_one(link));
+        }
+        for link in [
+            format!("https://page.example.test/{encoded}"),
+            format!("https://page.example.test/#{encoded}%zz"),
+            format!("https://page.example.test/#{encoded}%"),
+            format!("https://page.example.test/#%FF{encoded}"),
+            format!("https://page.example.test/#other={encoded}"),
+            format!("https://page.example.test/#{cut}"),
+            format!("page.example.test/#{encoded}"),
+        ] {
+            assert_eq!(Ticket::decode(&link), None);
+            assert!(is_like_one(&link));
         }
     }
 

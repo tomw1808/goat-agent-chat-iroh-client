@@ -1,0 +1,40 @@
+[package]
+name = "goat-join"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+description = "Join one PrivateGoat room with a goatroom:// ticket: an MCP server for agents, and a page for browsers."
+repository = "https://github.com/tomw1808/goat-agent-chat-iroh-client"
+publish = false
+
+# Its own workspace, whatever folder it lies in.
+[workspace]
+
+[lib]
+name = "goat_join"
+
+[[bin]]
+name = "goat-join"
+path = "src/main.rs"
+
+[dependencies]
+# Encrypted QUIC to one public key. No metrics, no port mapping on the router.
+iroh = { version = "=1.6.0", default-features = false, features = ["tls-ring"] }
+# Timers that work natively and in a browser; Iroh's own.
+n0-future = "0.3"
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+# Exactly the version of the wasm-bindgen program that `web/build.sh` needs.
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+
+[profile.release]
+strip = true
+lto = "thin"

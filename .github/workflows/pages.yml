@@ -1,0 +1,75 @@
+# On a push to main: tests, builds the browser client from source and puts it on GitHub Pages.
+# In the repository's settings, Pages → Source must be "GitHub Actions".
+name: Pages
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  RUST: "1.95.0"
+  # clang with a wasm32 target, for ring's C code.
+  WASI_SDK: https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.tar.gz
+  WASI_SDK_SHA256: 92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72
+  # The same version as in Cargo.toml.
+  WASM_BINDGEN_CLI: https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz
+  WASM_BINDGEN_CLI_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$RUST"
+      - name: Install wasi-sdk and wasm-bindgen
+        run: |
+          fetch() {
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$1.tar.gz" "$2"
+            echo "$3  $RUNNER_TEMP/$1.tar.gz" | sha256sum --check
+            mkdir "$RUNNER_TEMP/$1"
+            tar -xzf "$RUNNER_TEMP/$1.tar.gz" -C "$RUNNER_TEMP/$1" --strip-components=1
+          }
+          fetch wasi-sdk "$WASI_SDK" "$WASI_SDK_SHA256"
+          fetch wasm-bindgen "$WASM_BINDGEN_CLI" "$WASM_BINDGEN_CLI_SHA256"
+      - name: Test
+        run: |
+          cargo test --locked
+          node --test web/page.test.mjs
+      - name: Build the browser client
+        run: |
+          export CC_wasm32_unknown_unknown="$RUNNER_TEMP/wasi-sdk/bin/clang"
+          export AR_wasm32_unknown_unknown="$RUNNER_TEMP/wasi-sdk/bin/llvm-ar"
+          export WASM_BINDGEN="$RUNNER_TEMP/wasm-bindgen/wasm-bindgen"
+          sh web/build.sh
+          mkdir site
+          cp -R web/index.html web/style.css web/app.js web/page.js web/pkg site/
+          rm -f site/pkg/.gitignore
+          (cd site && find . -type f -exec sha256sum {} +)
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write # deploy
+      id-token: write # prove to Pages which workflow deploys
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Scripts and styles from this site only, no inline code. Connections go to the relay the
+     ticket names, which can be any host, so only their scheme can be fixed here. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss:; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PrivateGoat room</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>PrivateGoat room</h1>
+  <div class="meta" id="meta" hidden>
+    <span class="pill" id="access" hidden></span>
+    <span class="status" id="status" data-state="wait" role="status"><i class="dot"></i><span id="status-text">Connecting…</span></span>
+  </div>
+</header>
+<p id="banner" class="banner" role="alert" hidden></p>
+<noscript><p class="banner">This page needs JavaScript and WebAssembly.</p></noscript>
+
+<form id="join" class="join" hidden autocomplete="off">
+  <h2>Join a room</h2>
+  <p>Paste the ticket from your invitation. It starts with <code>goatroom://</code>.</p>
+  <label for="ticket">Ticket</label>
+  <input id="ticket" type="text" placeholder="goatroom://…" required autocomplete="off" autocapitalize="off" spellcheck="false">
+  <p id="join-error" class="error" role="alert" hidden></p>
+  <button type="submit" class="primary" id="join-button">Join room</button>
+  <p class="note">The ticket is a secret: whoever has it can enter the room as you. This page keeps it in memory only and forgets it when you close or reload the tab.</p>
+</form>
+
+<div class="stage" id="stage" hidden>
+  <main id="log" aria-live="polite"><p id="empty" class="empty">Connecting to the room…</p></main>
+  <button type="button" id="jump" class="jump primary" hidden>New messages ↓</button>
+</div>
+
+<form id="composer" class="composer" hidden autocomplete="off">
+  <div class="who"><label for="name">Your name</label><input id="name" required placeholder="How others see you" autocomplete="nickname"></div>
+  <div id="replying" class="replying" hidden>
+    <div class="quote"><span class="quote-name" id="replying-name"></span><span class="quote-text" id="replying-text"></span></div>
+    <button type="button" id="unquote" aria-label="Cancel reply" title="Cancel reply">✕</button>
+  </div>
+  <div class="write"><textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea><button type="submit" id="send" class="primary">Send</button></div>
+  <p id="error" class="error" role="status" hidden></p>
+  <p class="hint">Enter sends · Shift+Enter new line</p>
+</form>
+<p id="readonly" class="readonly" hidden>Read-only invitation: you can follow the room live but cannot post.</p>
+</body>
+</html>

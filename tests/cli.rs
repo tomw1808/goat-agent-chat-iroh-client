@@ -1,0 +1,42 @@
+//! The program itself, as an agent starts it. The engine in the ticket does not exist.
+
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+const TOKEN: &str = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+
+fn run(arguments: &[&str], variable: Option<&str>, input: &str) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_goat-join"));
+    command.args(arguments).env_remove("GOAT_JOIN_TICKET").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(ticket) = variable {
+        command.env("GOAT_JOIN_TICKET", ticket);
+    }
+    let mut child = command.spawn().unwrap();
+    // A program that refused its ticket has closed its end already.
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    let output = child.wait_with_output().unwrap();
+    for text in [&output.stdout, &output.stderr] {
+        assert!(!String::from_utf8_lossy(text).contains(TOKEN));
+    }
+    output
+}
+
+#[test]
+fn the_ticket_comes_from_the_variable_or_the_argument() {
+    let ticket = format!("goatroom://ae58ff8833241ac82d6ff7611046ed67b5072d142c588d0063e942d9a75502b6?token={TOKEN}");
+    let ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n";
+    for output in [run(&[], Some(&ticket), ping), run(&[&ticket], None, ping)] {
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{}}\n");
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn a_bad_ticket_ends_it_without_being_repeated() {
+    let bad = format!("goatd://abc?token={TOKEN}");
+    for output in [run(&[&bad], None, ""), run(&[], Some(&bad), ""), run(&[], None, ""), run(&[&bad, &bad], None, "")] {
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert!(String::from_utf8(output.stderr).unwrap().contains("goatroom://"));
+    }
+}
